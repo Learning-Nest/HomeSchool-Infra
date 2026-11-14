@@ -56,4 +56,4 @@ jump_vm_enabled = false
 # secret in Key Vault holds the real key (no key in this file).
 ai_bootstrap      = true
 ai_min_replicas   = 0
-ai_images_enabled = false
+ai_images_enabled = true
