@@ -40,12 +40,12 @@ variable "registry_login_server" {
 }
 
 variable "key_vault_secret_ids" {
-  description = "Version-less Key Vault secret IDs keyed by secret name: jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password."
+  description = "Version-less Key Vault secret IDs keyed by secret name: jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key, openai-api-key."
   type        = map(string)
 
   validation {
-    condition     = alltrue([for k in ["jwt-secret", "db-admin-password", "db-app-password", "otp-webhook-token", "smtp-password"] : contains(keys(var.key_vault_secret_ids), k)])
-    error_message = "key_vault_secret_ids must contain jwt-secret, db-admin-password, db-app-password, otp-webhook-token and smtp-password."
+    condition     = alltrue([for k in ["jwt-secret", "db-admin-password", "db-app-password", "otp-webhook-token", "smtp-password", "customai-api-key", "openai-api-key"] : contains(keys(var.key_vault_secret_ids), k)])
+    error_message = "key_vault_secret_ids must contain jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key and openai-api-key."
   }
 }
 
@@ -301,6 +301,92 @@ variable "seed_bundle_path" {
 variable "seed_publish" {
   description = "SEED_PUBLISH for the release job: publish imported activities immediately (true for dev/nonprod, false for prod)."
   type        = bool
+}
+
+# ---- AI service (CustomAI) --------------------------------------------------------------------------------------
+
+variable "ai_image" {
+  description = "Image of the AI service app. A public placeholder until the CustomAI pipeline deploys the first real image (lifecycle.ignore_changes on the image, as for the API)."
+  type        = string
+  default     = "mcr.microsoft.com/k8se/quickstart:latest"
+}
+
+variable "ai_target_port" {
+  description = "Port the AI service listens on (the CustomAI Dockerfile exposes 8100). Probes use the same port."
+  type        = number
+  default     = 8100
+}
+
+variable "ai_bootstrap_mode" {
+  description = "True until the CustomAI pipeline has deployed its first image: the AI app then runs 0 replicas, so the placeholder image never fails its probes. Set false afterwards to get ai_min_replicas."
+  type        = bool
+  default     = true
+}
+
+variable "ai_cpu" {
+  description = "vCPU per AI replica (valid Consumption cpu/memory pair)."
+  type        = number
+  default     = 0.5
+}
+
+variable "ai_memory" {
+  description = "Memory per AI replica."
+  type        = string
+  default     = "1Gi"
+}
+
+variable "ai_min_replicas" {
+  description = "Minimum AI replicas. 0 is fine: a cold start takes seconds and a picture takes much longer to make."
+  type        = number
+  default     = 0
+}
+
+variable "ai_max_replicas" {
+  description = "Maximum AI replicas."
+  type        = number
+  default     = 2
+}
+
+variable "ai_image_model" {
+  description = "OPENAI_IMAGE_MODEL of the AI service. Empty = the service's own default."
+  type        = string
+  default     = ""
+}
+
+variable "ai_max_concurrent_images" {
+  description = "CUSTOMAI_MAX_CONCURRENT_IMAGES: pictures one AI replica makes at the same moment (a technical cap, not a user limit)."
+  type        = number
+  default     = 2
+}
+
+variable "ai_rate_limit_per_minute" {
+  description = "CUSTOMAI_RATE_LIMIT_PER_MINUTE per caller address. The only caller is the API, so keep it well above normal use."
+  type        = number
+  default     = 120
+}
+
+variable "ai_images_enabled" {
+  description = "AI_IMAGE_ENABLED on the API: shows the Generate picture button to educators. Leave false until the AI service has been checked."
+  type        = bool
+  default     = false
+}
+
+variable "ai_request_timeout_seconds" {
+  description = "AI_REQUEST_TIMEOUT_SECONDS: how long the API waits for one picture."
+  type        = number
+  default     = 150
+}
+
+variable "ai_api_max_concurrent_generations" {
+  description = "AI_MAX_CONCURRENT_GENERATIONS: pictures one API replica asks for at the same moment."
+  type        = number
+  default     = 4
+}
+
+variable "ai_daily_limit_per_user" {
+  description = "AI_IMAGE_DAILY_LIMIT_PER_USER: pictures one person may make per day (IST). 0 = no limit."
+  type        = number
+  default     = 0
 }
 
 variable "tags" {

@@ -1,4 +1,5 @@
-# Container Apps: environment (workload profiles, Consumption), the API app, and the `release` job.
+# Container Apps: environment (workload profiles, Consumption), the API app, the private AI service app, and the
+# `release` job.
 #
 # HOW THE IMAGE IS HANDLED (read this before changing anything)
 #   * The first `terraform apply` runs before any image exists, so api_image defaults to a public placeholder.
@@ -55,6 +56,12 @@ locals {
     DB_USER = var.db_app_user
     # .env.dev seeds on startup; deployed environments seed only through the release job.
     SEED_ON_STARTUP = "false"
+    # AI pictures: the API calls the private AI service over the environment's internal network (never the internet).
+    AI_IMAGE_ENABLED              = tostring(var.ai_images_enabled)
+    AI_SERVICE_URL                = "https://${azurerm_container_app.ai.ingress[0].fqdn}"
+    AI_REQUEST_TIMEOUT_SECONDS    = tostring(var.ai_request_timeout_seconds)
+    AI_MAX_CONCURRENT_GENERATIONS = tostring(var.ai_api_max_concurrent_generations)
+    AI_IMAGE_DAILY_LIMIT_PER_USER = tostring(var.ai_daily_limit_per_user)
   })
 
   # Environment variable -> Container App secret (which is a Key Vault reference of the same name).
@@ -63,6 +70,8 @@ locals {
     JWT_SECRET        = "jwt-secret"
     OTP_WEBHOOK_TOKEN = "otp-webhook-token"
     SMTP_PASSWORD     = "smtp-password"
+    # Shared key the API sends to the AI service (the AI service holds the same secret as CUSTOMAI_API_KEY).
+    AI_SERVICE_API_KEY = "customai-api-key"
   }
 
   # The release job connects as the ADMIN login (migrations, role creation) and hands the app password to
@@ -82,11 +91,26 @@ locals {
     SMTP_PASSWORD = "smtp-password"
   }
 
+  # The AI service (CustomAI). Its names are CustomAI's own settings, not backend-api Settings fields.
+  ai_env = {
+    CUSTOMAI_ENV                   = var.app_env
+    OPENAI_IMAGE_MODEL             = var.ai_image_model
+    CUSTOMAI_MAX_CONCURRENT_IMAGES = tostring(var.ai_max_concurrent_images)
+    CUSTOMAI_RATE_LIMIT_PER_MINUTE = tostring(var.ai_rate_limit_per_minute)
+  }
+
+  ai_secret_env = {
+    CUSTOMAI_API_KEY = "customai-api-key"
+    OPENAI_API_KEY   = "openai-api-key"
+  }
+
   api_secrets = { for name in distinct(values(local.api_secret_env)) : name => var.key_vault_secret_ids[name] }
   job_secrets = { for name in distinct(values(local.job_secret_env)) : name => var.key_vault_secret_ids[name] }
+  ai_secrets  = { for name in distinct(values(local.ai_secret_env)) : name => var.key_vault_secret_ids[name] }
 
   # Bootstrap mode (placeholder image) runs no replicas at all, see variable bootstrap_mode.
-  effective_min_replicas = var.bootstrap_mode ? 0 : var.min_replicas
+  effective_min_replicas    = var.bootstrap_mode ? 0 : var.min_replicas
+  effective_ai_min_replicas = var.ai_bootstrap_mode ? 0 : var.ai_min_replicas
 }
 
 resource "azurerm_container_app_environment" "this" {
@@ -216,6 +240,117 @@ resource "azurerm_container_app" "api" {
 
   lifecycle {
     # CI deploys new images with `az containerapp update --image`; do not treat that as drift.
+    ignore_changes = [template[0].container[0].image]
+  }
+}
+
+# The AI service (CustomAI): turns a description into a picture by calling OpenAI. It has NO public address: ingress is
+# internal to the Container Apps environment, so only the API (same environment) can reach it, and it still demands the
+# shared X-API-Key. Image handling is the same as for the API: a placeholder first, then the CustomAI pipeline owns it.
+resource "azurerm_container_app" "ai" {
+  name                         = "ca-${var.name_prefix}-ai"
+  container_app_environment_id = azurerm_container_app_environment.this.id
+  resource_group_name          = var.resource_group_name
+  revision_mode                = "Single"
+  tags                         = var.tags
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [var.identity_id]
+  }
+
+  registry {
+    server   = var.registry_login_server
+    identity = var.identity_id
+  }
+
+  dynamic "secret" {
+    for_each = local.ai_secrets
+
+    content {
+      name                = secret.key
+      key_vault_secret_id = secret.value
+      identity            = var.identity_id
+    }
+  }
+
+  ingress {
+    external_enabled           = false # reachable only from inside the environment
+    target_port                = var.ai_target_port
+    transport                  = "auto"
+    allow_insecure_connections = false
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  template {
+    min_replicas = local.effective_ai_min_replicas
+    max_replicas = var.ai_max_replicas
+
+    http_scale_rule {
+      name                = "http-concurrency"
+      concurrent_requests = tostring(var.ai_max_concurrent_images * 2)
+    }
+
+    container {
+      name   = "ai"
+      image  = var.ai_image
+      cpu    = var.ai_cpu
+      memory = var.ai_memory
+
+      dynamic "env" {
+        for_each = { for k, v in local.ai_env : k => v if v != "" }
+
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = local.ai_secret_env
+
+        content {
+          name        = env.key
+          secret_name = env.value
+        }
+      }
+
+      startup_probe {
+        transport               = "HTTP"
+        port                    = var.ai_target_port
+        path                    = "/healthz"
+        interval_seconds        = 5
+        timeout                 = 3
+        failure_count_threshold = 24
+      }
+
+      liveness_probe {
+        transport               = "HTTP"
+        port                    = var.ai_target_port
+        path                    = "/healthz"
+        interval_seconds        = 30
+        timeout                 = 3
+        failure_count_threshold = 3
+      }
+
+      readiness_probe {
+        transport               = "HTTP"
+        port                    = var.ai_target_port
+        path                    = "/readyz"
+        interval_seconds        = 10
+        timeout                 = 5
+        failure_count_threshold = 3
+        success_count_threshold = 1
+      }
+    }
+  }
+
+  lifecycle {
+    # The CustomAI pipeline deploys new images with `az containerapp update --image`; do not treat that as drift.
     ignore_changes = [template[0].container[0].image]
   }
 }

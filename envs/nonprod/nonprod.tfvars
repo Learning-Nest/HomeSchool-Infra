@@ -33,3 +33,8 @@ static_web_app_sku = "Free"
 # Email: console = nothing is sent, the message is written to the log (nonprod must not email real addresses until the
 # smtp-password secret has been set). Switch to the same smtp block as dev.tfvars when you want real email here.
 email_provider = "console"
+
+# AI pictures (CustomAI) - see dev.tfvars for the two switches.
+ai_bootstrap      = true
+ai_min_replicas   = 0
+ai_images_enabled = false

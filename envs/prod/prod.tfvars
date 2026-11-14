@@ -59,3 +59,9 @@ smtp_port      = 587
 smtp_security  = "starttls"
 smtp_username  = "verification@learnnests.org"
 email_from     = "LearnNest <verification@learnnests.org>"
+
+# AI pictures (CustomAI) - see dev.tfvars for the two switches. One warm replica so the first picture of the day is not slower.
+ai_bootstrap      = true
+ai_min_replicas   = 1
+ai_max_replicas   = 4
+ai_images_enabled = false

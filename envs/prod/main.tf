@@ -7,7 +7,8 @@
 #   identity        -> keyvault, registry (role assignments)
 #   storage         -> identity (activity pictures; Blob roles for the API identity)
 #   static_web_apps
-#   container_apps  -> everything above (CORS origins come from static_web_apps)
+#   container_apps  -> everything above (CORS origins come from static_web_apps); runs the API, the private AI
+#                      service (CustomAI) and the release job
 #   alerts (prod)   -> container_apps
 
 data "azurerm_client_config" "current" {}
@@ -184,6 +185,16 @@ module "container_apps" {
   min_replicas             = var.api_min_replicas
   max_replicas             = var.api_max_replicas
   http_concurrent_requests = var.api_http_concurrent_requests
+
+  ai_image                 = var.ai_image
+  ai_bootstrap_mode        = var.ai_bootstrap
+  ai_min_replicas          = var.ai_min_replicas
+  ai_max_replicas          = var.ai_max_replicas
+  ai_images_enabled        = var.ai_images_enabled
+  ai_image_model           = var.ai_image_model
+  ai_max_concurrent_images = var.ai_max_concurrent_images
+  ai_rate_limit_per_minute = var.ai_rate_limit_per_minute
+  ai_daily_limit_per_user  = var.ai_daily_limit_per_user
 
   app_env                    = var.environment
   log_level                  = var.log_level

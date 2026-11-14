@@ -18,6 +18,16 @@ output "container_app_name" {
   value       = module.container_apps.api_app_name
 }
 
+output "ai_container_app_name" {
+  description = "AI service Container App (GitHub variable AI_CONTAINER_APP_NAME in the CustomAI repository)."
+  value       = module.container_apps.ai_app_name
+}
+
+output "ai_internal_fqdn" {
+  description = "Internal FQDN of the AI service (reachable only from inside the Container Apps environment, so it cannot be opened from a browser)."
+  value       = module.container_apps.ai_internal_fqdn
+}
+
 output "release_job_name" {
   description = "Release job (GitHub variable RELEASE_JOB_NAME)."
   value       = module.container_apps.release_job_name
@@ -121,5 +131,14 @@ output "github_environment_variables" {
     CONTAINER_APP_NAME   = module.container_apps.api_app_name
     RELEASE_JOB_NAME     = module.container_apps.release_job_name
     AZURE_RESOURCE_GROUP = data.azurerm_resource_group.this.name
+  }
+}
+
+output "github_environment_variables_customai" {
+  description = "Values to set as GitHub environment variables in the CustomAI repository for this environment (plus the three Azure OIDC values printed by scripts/setup-github-oidc.ps1)."
+  value = {
+    ACR_NAME              = module.registry.name
+    AI_CONTAINER_APP_NAME = module.container_apps.ai_app_name
+    AZURE_RESOURCE_GROUP  = data.azurerm_resource_group.this.name
   }
 }

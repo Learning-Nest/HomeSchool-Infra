@@ -93,6 +93,12 @@ variable "smtp_password_placeholder" {
   default     = "REPLACE-ME-overwrite-in-key-vault"
 }
 
+variable "openai_api_key_placeholder" {
+  description = "Initial value of the openai-api-key secret. The operator overwrites it in Key Vault with the OpenAI key (Terraform then ignores the value)."
+  type        = string
+  default     = "REPLACE-ME-overwrite-in-key-vault"
+}
+
 variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)

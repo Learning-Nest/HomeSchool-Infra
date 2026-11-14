@@ -32,3 +32,18 @@ output "release_job_id" {
   description = "Release job resource ID."
   value       = azurerm_container_app_job.release.id
 }
+
+output "ai_app_id" {
+  description = "AI service Container App resource ID."
+  value       = azurerm_container_app.ai.id
+}
+
+output "ai_app_name" {
+  description = "AI service Container App name (GitHub variable AI_CONTAINER_APP_NAME in the CustomAI repository)."
+  value       = azurerm_container_app.ai.name
+}
+
+output "ai_internal_fqdn" {
+  description = "Internal FQDN of the AI service (resolvable only inside the Container Apps environment)."
+  value       = azurerm_container_app.ai.ingress[0].fqdn
+}

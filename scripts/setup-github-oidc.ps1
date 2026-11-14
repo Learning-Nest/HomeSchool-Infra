@@ -14,7 +14,7 @@
                                                         (or, with -NarrowRbac, Contributor + RBAC Administrator limited
                                                         to AcrPull / Key Vault Secrets User / Key Vault Secrets Officer)
                 role on the Terraform state storage account: Storage Blob Data Contributor
-            sp-<ShortName>-github-deploy-<Environment>   used by backend-api, web and mobile-app
+            sp-<ShortName>-github-deploy-<Environment>   used by backend-api, web, mobile-app and CustomAI (the AI service)
                 federated credentials: environment:<env> of each of those repos
                 role on the environment resource group: Contributor (deploy images and static content only)
     and prints the GitHub variables to set. Nothing secret is created or printed: OIDC issues short-lived tokens.
@@ -40,7 +40,7 @@ param(
     [ValidatePattern('^[a-z0-9]{2,5}$')][string]$ShortName = 'hs',
     [string]$ResourceGroupName,
     [string]$InfraRepo = 'infra',
-    [string[]]$DeployRepos = @('backend-api', 'web', 'mobile-app'),
+    [string[]]$DeployRepos = @('backend-api', 'web', 'mobile-app', 'CustomAI'),
     [string]$StateResourceGroupName,
     [string]$StateStorageAccountName,
     [string]$CostCenter = 'homeschool-engineering',
@@ -185,7 +185,7 @@ if ($StateStorageAccountName) {
 else { Write-Warning 'No -UniqueSuffix / -StateStorageAccountName given: skipped the Storage Blob Data Contributor role on the state account. Re-run with -UniqueSuffix.' }
 
 # ---------------------------------------------------------------------------------------------------------------
-Write-Host "`n[3/4] Deploy identity (backend-api, web, mobile-app)"
+Write-Host "`n[3/4] Deploy identity (backend-api, web, mobile-app, CustomAI)"
 $deploy = Get-OrCreate-AppRegistration "sp-$ShortName-github-deploy-$Environment"
 foreach ($repo in $DeployRepos) {
     Set-FederatedCredential -AppId $deploy.AppId -Name "$repo-environment-$Environment" -Subject "repo:${GitHubOwner}/${repo}:environment:$Environment"
@@ -209,6 +209,7 @@ Write-Host @"
   AZURE_CLIENT_ID            = $($deploy.AppId)
   After the first terraform apply also set (values: terraform output github_environment_variables):
   ACR_NAME, CONTAINER_APP_NAME, RELEASE_JOB_NAME, AZURE_RESOURCE_GROUP = $ResourceGroupName
+  (repository CustomAI needs ACR_NAME, AI_CONTAINER_APP_NAME, AZURE_RESOURCE_GROUP: terraform output github_environment_variables_customai)
 
 With the GitHub CLI (gh auth login first), for example:
   gh variable set AZURE_CLIENT_ID_$upper --repo $GitHubOwner/$InfraRepo --body $($infra.AppId)

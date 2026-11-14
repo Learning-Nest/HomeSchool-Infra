@@ -35,6 +35,8 @@ Checks:
                         placeholders (otp_webhook_url, alert_email) are reported as NOTES, not errors: they are
                         meant to make `terraform plan` fail for prod until a human replaces them (see prod.tfvars),
                         not a bug in this repository.
+  8. AI service       - every variable the AI Container App sets is one CustomAI actually reads (skipped when CustomAI
+                        is not found next to this checkout), and its ingress stays internal-only.
 
 Usage:
     python tools/check-consistency.py                       # looks for ../backend-api next to this checkout
@@ -67,9 +69,20 @@ ENV_VAR_SETTINGS_EXEMPTIONS = {
     "SEED_PUBLISH": "release job only; app/cli.py release branch reads it via os.getenv, not Settings",
 }
 
-SECRET_ENV_VARS = {"DB_PASSWORD", "JWT_SECRET", "OTP_WEBHOOK_TOKEN", "APP_DB_PASSWORD", "SMTP_PASSWORD"}
+SECRET_ENV_VARS = {
+    "DB_PASSWORD",
+    "JWT_SECRET",
+    "OTP_WEBHOOK_TOKEN",
+    "APP_DB_PASSWORD",
+    "SMTP_PASSWORD",
+    "AI_SERVICE_API_KEY",
+    "CUSTOMAI_API_KEY",
+    "OPENAI_API_KEY",
+}
 
 EXPECTED_GITHUB_ENV_VARS = {"ACR_NAME", "CONTAINER_APP_NAME", "RELEASE_JOB_NAME", "AZURE_RESOURCE_GROUP"}
+# The CustomAI repository's deploy workflow (github_environment_variables_customai output).
+EXPECTED_CUSTOMAI_GITHUB_ENV_VARS = {"ACR_NAME", "AI_CONTAINER_APP_NAME", "AZURE_RESOURCE_GROUP"}
 
 
 class Problem:
@@ -164,7 +177,7 @@ def extract_map_keys(text: str, map_header_pattern: str) -> list[str] | None:
 
 
 def check_env_parity() -> None:
-    print("\n[1/7] Environment parity (dev / nonprod / prod share the same wiring)")
+    print("\n[1/8] Environment parity (dev / nonprod / prod share the same wiring)")
     base_env = ENVS[0]
     any_diff = False
     for fname in SHARED_ENV_FILES:
@@ -189,7 +202,7 @@ def check_env_parity() -> None:
 
 
 def check_protected_twins() -> None:
-    print("\n[2/7] protected/unprotected resource twins")
+    print("\n[2/8] protected/unprotected resource twins")
     targets = [
         ("modules/keyvault/main.tf", "azurerm_key_vault", "protected", "unprotected"),
         ("modules/postgres/main.tf", "azurerm_postgresql_flexible_server", "protected", "unprotected"),
@@ -217,7 +230,7 @@ def check_protected_twins() -> None:
 
 
 def check_secret_wiring() -> None:
-    print("\n[3/7] Key Vault secret names <-> container_apps key_vault_secret_ids")
+    print("\n[3/8] Key Vault secret names <-> container_apps key_vault_secret_ids")
     kv_path = REPO_ROOT / "modules" / "keyvault" / "main.tf"
     ca_vars_path = REPO_ROOT / "modules" / "container_apps" / "variables.tf"
     if not kv_path.exists() or not ca_vars_path.exists():
@@ -248,7 +261,7 @@ def check_secret_wiring() -> None:
 
 
 def check_output_wiring() -> None:
-    print("\n[4/7] github_environment_variables output wiring")
+    print("\n[4/8] github_environment_variables output wiring")
     for env in ENVS:
         path = REPO_ROOT / "envs" / env / "outputs.tf"
         if not path.exists():
@@ -266,8 +279,27 @@ def check_output_wiring() -> None:
                 f"envs/{env}/outputs.tf github_environment_variables has {sorted(keys)}, "
                 f"expected {sorted(EXPECTED_GITHUB_ENV_VARS)}",
             )
+    for env in ENVS:
+        path = REPO_ROOT / "envs" / env / "outputs.tf"
+        if not path.exists():
+            continue
+        block = extract_block(path.read_text(), r'output\s+"github_environment_variables_customai"\s*\{')
+        if block is None:
+            error("output-wiring", f"envs/{env}/outputs.tf has no github_environment_variables_customai output")
+            continue
+        keys = set(re.findall(r"^\s*([A-Z_]+)\s*=", block, flags=re.MULTILINE))
+        if keys != EXPECTED_CUSTOMAI_GITHUB_ENV_VARS:
+            error(
+                "output-wiring",
+                f"envs/{env}/outputs.tf github_environment_variables_customai has {sorted(keys)}, "
+                f"expected {sorted(EXPECTED_CUSTOMAI_GITHUB_ENV_VARS)}",
+            )
     if not any(p.check == "output-wiring" for p in PROBLEMS):
-        ok("output-wiring", f"all environments expose exactly {sorted(EXPECTED_GITHUB_ENV_VARS)}")
+        ok(
+            "output-wiring",
+            f"all environments expose exactly {sorted(EXPECTED_GITHUB_ENV_VARS)} and, for CustomAI, "
+            f"{sorted(EXPECTED_CUSTOMAI_GITHUB_ENV_VARS)}",
+        )
 
 
 def load_container_apps_env_names() -> tuple[set[str], set[str]] | None:
@@ -285,7 +317,8 @@ def load_container_apps_env_names() -> tuple[set[str], set[str]] | None:
 
     api_secret = extract_map_keys(text, r"api_secret_env\s*=\s*\{") or []
     job_secret = extract_map_keys(text, r"job_secret_env\s*=\s*\{") or []
-    secret = set(api_secret) | set(job_secret)
+    ai_secret = extract_map_keys(text, r"ai_secret_env\s*=\s*\{") or []
+    secret = set(api_secret) | set(job_secret) | set(ai_secret)
 
     return non_secret, secret
 
@@ -311,7 +344,7 @@ def load_settings_fields(backend_dir: Path) -> set[str] | None:
 
 
 def check_env_vars_vs_settings(backend_dir: Path | None) -> None:
-    print("\n[5/7] Container Apps env vars <-> backend-api Settings fields")
+    print("\n[5/8] Container Apps env vars <-> backend-api Settings fields")
     if backend_dir is None:
         note("env-vars", "skipped (--no-backend, or backend-api was not found next to this checkout)")
         return
@@ -343,7 +376,7 @@ def check_env_vars_vs_settings(backend_dir: Path | None) -> None:
 
 
 def check_secrets_via_key_vault() -> None:
-    print("\n[6/7] Secrets are sourced from Key Vault, never a plain value")
+    print("\n[6/8] Secrets are sourced from Key Vault, never a plain value")
     path = REPO_ROOT / "modules" / "container_apps" / "main.tf"
     if not path.exists():
         error("secrets-kv", "modules/container_apps/main.tf is missing")
@@ -379,7 +412,7 @@ def check_secrets_via_key_vault() -> None:
             problems_found = True
 
     # And the env vars that carry those secrets into the container must use secret_name, never value.
-    for local_name in ["api_secret_env", "job_secret_env"]:
+    for local_name in ["api_secret_env", "job_secret_env", "ai_secret_env"]:
         env_block = extract_block(text, r'dynamic\s+"env"\s*\{\s*\n\s*for_each\s*=\s*local\.%s' % local_name)
         if env_block is None:
             error("secrets-kv", f"could not find the `dynamic \"env\"` block driven by local.{local_name}")
@@ -394,6 +427,40 @@ def check_secrets_via_key_vault() -> None:
 
     if not problems_found:
         ok("secrets-kv", f"{sorted(SECRET_ENV_VARS)} are only ever wired through Key Vault secret references")
+
+
+def check_ai_service_env(customai_dir: Path | None) -> None:
+    print("\n[8/8] AI service env vars <-> CustomAI settings")
+    path = REPO_ROOT / "modules" / "container_apps" / "main.tf"
+    if not path.exists():
+        error("ai-env", "modules/container_apps/main.tf is missing")
+        return
+    text = path.read_text()
+    names = set(extract_map_keys(text, r"\bai_env\s*=\s*\{") or []) | set(
+        extract_map_keys(text, r"ai_secret_env\s*=\s*\{") or []
+    )
+    if not names:
+        error("ai-env", "modules/container_apps/main.tf declares no ai_env / ai_secret_env")
+        return
+    if customai_dir is None:
+        note("ai-env", "skipped (CustomAI was not found next to this checkout; pass --customai)")
+        return
+    sources = [customai_dir / "App" / "settings.py", customai_dir / "App" / "utilities" / "Infrastructure" / "OpenAI_resources.py"]
+    haystack = "\n".join(p.read_text() for p in sources if p.exists())
+    if not haystack:
+        note("ai-env", f"skipped: could not read CustomAI settings under {customai_dir}")
+        return
+    missing = sorted(n for n in names if f'"{n}"' not in haystack)
+    if missing:
+        for n in missing:
+            error("ai-env", f"{n} is set on the AI Container App but CustomAI never reads it")
+    else:
+        ok("ai-env", f"CustomAI reads every variable the AI app sets: {sorted(names)}")
+    # The API's wiring: AI_IMAGE_ENABLED etc. are Settings fields (check 5); the AI app must be internal-only.
+    if re.search(r'resource\s+"azurerm_container_app"\s+"ai"\s*\{.*?external_enabled\s*=\s*false', text, flags=re.DOTALL):
+        ok("ai-env", "the AI Container App has internal-only ingress (external_enabled = false)")
+    else:
+        error("ai-env", "the AI Container App must keep external_enabled = false (it must never be public)")
 
 
 def parse_tfvars(path: Path) -> dict[str, str]:
@@ -412,7 +479,7 @@ def parse_tfvars(path: Path) -> dict[str, str]:
 
 
 def check_prod_validator(backend_dir: Path | None) -> None:
-    print("\n[7/7] envs/prod/prod.tfvars against backend-api's production guard")
+    print("\n[7/8] envs/prod/prod.tfvars against backend-api's production guard")
     prod_tfvars = REPO_ROOT / "envs" / "prod" / "prod.tfvars"
     ca_main = REPO_ROOT / "modules" / "container_apps" / "main.tf"
     ca_vars = REPO_ROOT / "envs" / "prod" / "variables.tf"
@@ -528,6 +595,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", type=Path, default=None, help="path to a backend-api checkout (default: ../backend-api next to this repo)")
     ap.add_argument("--no-backend", action="store_true", help="skip checks that need backend-api's app/config.py")
+    ap.add_argument("--customai", type=Path, default=None, help="path to a CustomAI checkout (default: ../CustomAI next to this repo)")
     args = ap.parse_args()
 
     backend_dir: Path | None = None
@@ -539,6 +607,11 @@ def main() -> int:
             error("setup", f"--backend {candidate} does not contain app/config.py")
         # else: silently fall back to the "not found, skip" NOTE emitted by the individual checks - this is the
         # expected case for terraform-plan.yml, which does not check out backend-api.
+
+    customai_dir: Path | None = None
+    candidate = args.customai if args.customai is not None else (REPO_ROOT.parent / "CustomAI")
+    if (candidate / "App" / "settings.py").exists():
+        customai_dir = candidate
 
     print(f"infra repository consistency checks (repo root: {REPO_ROOT})")
     if backend_dir:
@@ -553,6 +626,7 @@ def main() -> int:
     check_env_vars_vs_settings(backend_dir)
     check_secrets_via_key_vault()
     check_prod_validator(backend_dir)
+    check_ai_service_env(customai_dir)
 
     errors = [p for p in PROBLEMS if p.level == "ERROR"]
     notes = [p for p in PROBLEMS if p.level == "NOTE"]

@@ -50,3 +50,10 @@ email_from     = "LearnNest <verification@learnnests.org>"
 jump_vm_enabled = false
 # jump_vm_ssh_public_key    = "ssh-rsa AAAA... you@laptop"
 # jump_vm_allowed_ssh_cidrs = ["203.0.113.7/32"]
+
+# AI pictures (CustomAI). The AI service runs 0 replicas until its pipeline has deployed the first image: after that set
+# ai_bootstrap = false. Switch the Generate picture button on with ai_images_enabled = true once the openai-api-key
+# secret in Key Vault holds the real key (no key in this file).
+ai_bootstrap      = true
+ai_min_replicas   = 0
+ai_images_enabled = false

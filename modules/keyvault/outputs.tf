@@ -21,6 +21,8 @@ output "secret_ids" {
     "db-app-password"   = azurerm_key_vault_secret.db_app_password.versionless_id
     "otp-webhook-token" = azurerm_key_vault_secret.otp_webhook_token.versionless_id
     "smtp-password"     = azurerm_key_vault_secret.smtp_password.versionless_id
+    "customai-api-key"  = azurerm_key_vault_secret.customai_api_key.versionless_id
+    "openai-api-key"    = azurerm_key_vault_secret.openai_api_key.versionless_id
   }
 }
 

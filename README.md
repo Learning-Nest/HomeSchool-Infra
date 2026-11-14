@@ -213,7 +213,7 @@ get the environment's real `min_replicas`.
 
 No secret value is ever passed to Container Apps as a plain string. `modules/keyvault` generates
 `jwt-secret` (64 random chars), `db-admin-password` and `db-app-password` (32 random chars each), plus
-`otp-webhook-token` and `smtp-password` placeholders that an operator overwrites by hand (Terraform's `lifecycle.ignore_changes` on
+`customai-api-key` (48 random chars), plus `otp-webhook-token`, `smtp-password` and `openai-api-key` placeholders that an operator overwrites by hand (Terraform's `lifecycle.ignore_changes` on
 that secret's `value` means it is never put back). `modules/container_apps` wires `DB_PASSWORD`, `JWT_SECRET`,
 `OTP_WEBHOOK_TOKEN` and `SMTP_PASSWORD` (API) and `DB_PASSWORD`/`APP_DB_PASSWORD`/`JWT_SECRET`/`SMTP_PASSWORD` (release job) as Container Apps
 `secret { key_vault_secret_id = ... }` references resolved by the platform at revision start - never a literal
@@ -235,6 +235,33 @@ release job receive `STORAGE_BACKEND=azure`, `STORAGE_ACCOUNT_URL`, `STORAGE_CON
 
 If you use `setup-github-oidc.ps1 -NarrowRbac`, re-run it once so the Terraform identity may assign these two roles as well.
 Pictures are re-uploadable content, so `storage_replication_type` is `LRS` outside prod (`GRS` in prod).
+
+## AI pictures (CustomAI)
+
+Educators can generate a picture from a description wherever the admin console asks for one. The browser never talks to
+the AI service: it calls the API, and the API calls the AI service (`CustomAI`) over the Container Apps environment's
+internal network, which calls OpenAI.
+
+`modules/container_apps` creates a second Container App, `ca-<prefix>-ai`, with **internal-only ingress**
+(`external_enabled = false`: it has no public address) and the same managed identity as the API. `modules/keyvault`
+adds two secrets: `customai-api-key` (random, shared by the API as `AI_SERVICE_API_KEY` and by the AI service as
+`CUSTOMAI_API_KEY`) and `openai-api-key` (a placeholder you overwrite with the OpenAI key; Terraform never touches the
+value again). The API receives `AI_IMAGE_ENABLED`, `AI_SERVICE_URL` (the AI app's internal FQDN),
+`AI_REQUEST_TIMEOUT_SECONDS`, `AI_MAX_CONCURRENT_GENERATIONS` and `AI_IMAGE_DAILY_LIMIT_PER_USER` (0 = no limit).
+
+Rollout, per environment:
+
+1. `terraform apply -var-file=<env>.tfvars`. `ai_bootstrap = true` keeps the AI app at 0 replicas (placeholder image), and
+   `ai_images_enabled = false` keeps the button hidden.
+2. Put the OpenAI key into the `openai-api-key` secret (new version, e.g. in the Azure portal or
+   `az keyvault secret set --vault-name <kv> --name openai-api-key --value <key>`). Set a monthly spending limit on the
+   OpenAI project: there is no per-person limit in the app by default.
+3. In the CustomAI repository set the environment variables printed by `terraform output github_environment_variables_customai`
+   (plus the three Azure OIDC values) and run its `deploy` workflow. Re-run `setup-github-oidc.ps1` once so the deploy
+   identity trusts the CustomAI repository.
+4. Set `ai_bootstrap = false` and apply again; the AI app now runs `ai_min_replicas` replicas.
+5. Deploy backend-api (its release job adds the `ai_generations` table), then set `ai_images_enabled = true`, apply, and
+   restart the API revision. The "Generate picture" button appears for educators after the next admin console sign-in.
 
 ## Cost notes (rough estimate only - do not treat as a quote)
 

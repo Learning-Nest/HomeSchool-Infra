@@ -285,6 +285,67 @@ variable "api_http_concurrent_requests" {
   default     = 50
 }
 
+# ---- AI pictures (CustomAI) ---------------------------------------------------------------------------------------
+
+variable "ai_image" {
+  description = "Placeholder image for the AI service's first apply. The CustomAI pipeline owns the image afterwards (lifecycle.ignore_changes)."
+  type        = string
+  default     = "mcr.microsoft.com/k8se/quickstart:latest"
+}
+
+variable "ai_bootstrap" {
+  description = "True until the CustomAI pipeline has deployed its first image (the AI app then runs 0 replicas). Set false in the tfvars afterwards and apply again."
+  type        = bool
+  default     = true
+}
+
+variable "ai_min_replicas" {
+  description = "Minimum AI service replicas. 0 is fine everywhere: a cold start takes seconds, a picture takes much longer."
+  type        = number
+  default     = 0
+}
+
+variable "ai_max_replicas" {
+  description = "Upper bound for the AI service's scale-out."
+  type        = number
+  default     = 2
+}
+
+variable "ai_images_enabled" {
+  description = "Turns on the Generate picture button for educators (AI_IMAGE_ENABLED on the API). Switch on only after the AI service answers its health checks and the openai-api-key secret holds the real key."
+  type        = bool
+  default     = false
+}
+
+variable "ai_image_model" {
+  description = "OPENAI_IMAGE_MODEL of the AI service. Empty = the service's own default."
+  type        = string
+  default     = ""
+}
+
+variable "ai_max_concurrent_images" {
+  description = "Pictures one AI replica makes at the same moment (a technical cap, not a limit per person)."
+  type        = number
+  default     = 2
+}
+
+variable "ai_rate_limit_per_minute" {
+  description = "Requests per minute the AI service accepts from one caller address (the API). Keep it well above real use."
+  type        = number
+  default     = 120
+}
+
+variable "ai_daily_limit_per_user" {
+  description = "Pictures one person may generate per day (IST). 0 = no limit."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.ai_daily_limit_per_user >= 0
+    error_message = "ai_daily_limit_per_user must be 0 (no limit) or more."
+  }
+}
+
 variable "container_apps_zone_redundant" {
   description = "Zone-redundant Container Apps environment (fixed at creation)."
   type        = bool
