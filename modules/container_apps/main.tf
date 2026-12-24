@@ -42,6 +42,9 @@ locals {
     EMAIL_BRAND                = var.email_brand
     DECLARATION_NOTICE_VERSION = var.declaration_notice_version
     MIN_APP_VERSION            = var.min_app_version
+    BILLING_ENFORCED           = tostring(var.billing_enforced)
+    PLAY_RTDN_AUDIENCE         = var.play_rtdn_audience
+    PLAY_RTDN_SERVICE_ACCOUNT  = var.play_rtdn_service_account
     # Activity pictures: private Blob container, reached with the managed identity (no key). AZURE_CLIENT_ID tells the
     # Azure SDK which of the app's identities to use (it is user-assigned).
     STORAGE_BACKEND     = "azure"
@@ -72,6 +75,9 @@ locals {
     SMTP_PASSWORD     = "smtp-password"
     # Shared key the API sends to the AI service (the AI service holds the same secret as CUSTOMAI_API_KEY).
     AI_SERVICE_API_KEY = "customai-api-key"
+    # Billing: one free trial per phone number, and checking purchases with Google Play.
+    PHONE_HASH_KEY            = "phone-hash-key"
+    PLAY_SERVICE_ACCOUNT_JSON = "play-service-account"
   }
 
   # The release job connects as the ADMIN login (migrations, role creation) and hands the app password to
@@ -89,6 +95,19 @@ locals {
     JWT_SECRET      = "jwt-secret"
     # The release job builds Settings too, and Settings insists on a password whenever SMTP_USERNAME is set.
     SMTP_PASSWORD = "smtp-password"
+    # Also required by Settings once BILLING_ENFORCED is true.
+    PHONE_HASH_KEY            = "phone-hash-key"
+    PLAY_SERVICE_ACCOUNT_JSON = "play-service-account"
+  }
+
+  # The billing job runs as the API's least-privilege role, with what the API needs to send mail and call Google.
+  billing_secret_env = {
+    DB_PASSWORD               = "db-app-password"
+    JWT_SECRET                = "jwt-secret"
+    OTP_WEBHOOK_TOKEN         = "otp-webhook-token"
+    SMTP_PASSWORD             = "smtp-password"
+    PHONE_HASH_KEY            = "phone-hash-key"
+    PLAY_SERVICE_ACCOUNT_JSON = "play-service-account"
   }
 
   # The AI service (CustomAI). Its names are CustomAI's own settings, not backend-api Settings fields.
@@ -106,6 +125,7 @@ locals {
 
   api_secrets = { for name in distinct(values(local.api_secret_env)) : name => var.key_vault_secret_ids[name] }
   job_secrets = { for name in distinct(values(local.job_secret_env)) : name => var.key_vault_secret_ids[name] }
+  billing_secrets = { for name in distinct(values(local.billing_secret_env)) : name => var.key_vault_secret_ids[name] }
   ai_secrets  = { for name in distinct(values(local.ai_secret_env)) : name => var.key_vault_secret_ids[name] }
 
   # Bootstrap mode (placeholder image) runs no replicas at all, see variable bootstrap_mode.
@@ -410,6 +430,77 @@ resource "azurerm_container_app_job" "release" {
 
       dynamic "env" {
         for_each = local.job_secret_env
+
+        content {
+          name        = env.key
+          secret_name = env.value
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
+  }
+}
+
+# Daily: reminder emails 7 days and 1 day before access ends, and a re-check of purchases with Google Play (which also
+# retries acknowledgements: Google refunds a purchase left unacknowledged for 3 days). The backend pipeline keeps its
+# image in step with the API's.
+resource "azurerm_container_app_job" "billing" {
+  name                         = "caj-${var.name_prefix}-billing"
+  location                     = var.location
+  resource_group_name          = var.resource_group_name
+  container_app_environment_id = azurerm_container_app_environment.this.id
+  replica_timeout_in_seconds   = var.job_timeout_seconds
+  replica_retry_limit          = 1
+  tags                         = var.tags
+
+  schedule_trigger_config {
+    cron_expression          = var.billing_job_cron
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [var.identity_id]
+  }
+
+  registry {
+    server   = var.registry_login_server
+    identity = var.identity_id
+  }
+
+  dynamic "secret" {
+    for_each = local.billing_secrets
+
+    content {
+      name                = secret.key
+      key_vault_secret_id = secret.value
+      identity            = var.identity_id
+    }
+  }
+
+  template {
+    container {
+      name    = "billing"
+      image   = var.api_image
+      cpu     = var.job_cpu
+      memory  = var.job_memory
+      command = ["python", "-m", "app.cli", "billing-jobs"]
+
+      dynamic "env" {
+        for_each = { for k, v in merge(local.common_env, { DB_USER = var.db_app_user }) : k => v if v != "" }
+
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = local.billing_secret_env
 
         content {
           name        = env.key

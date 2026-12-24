@@ -40,12 +40,12 @@ variable "registry_login_server" {
 }
 
 variable "key_vault_secret_ids" {
-  description = "Version-less Key Vault secret IDs keyed by secret name: jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key, openai-api-key."
+  description = "Version-less Key Vault secret IDs keyed by secret name: jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key, openai-api-key, phone-hash-key, play-service-account."
   type        = map(string)
 
   validation {
-    condition     = alltrue([for k in ["jwt-secret", "db-admin-password", "db-app-password", "otp-webhook-token", "smtp-password", "customai-api-key", "openai-api-key"] : contains(keys(var.key_vault_secret_ids), k)])
-    error_message = "key_vault_secret_ids must contain jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key and openai-api-key."
+    condition     = alltrue([for k in ["jwt-secret", "db-admin-password", "db-app-password", "otp-webhook-token", "smtp-password", "customai-api-key", "openai-api-key", "phone-hash-key", "play-service-account"] : contains(keys(var.key_vault_secret_ids), k)])
+    error_message = "key_vault_secret_ids must contain jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key, openai-api-key, phone-hash-key and play-service-account."
   }
 }
 
@@ -274,6 +274,32 @@ variable "min_app_version" {
   description = "MIN_APP_VERSION: oldest mobile app version the API accepts."
   type        = string
   default     = "0.1.0"
+}
+
+# ---- billing ----------------------------------------------------------------------------------------------------
+
+variable "billing_enforced" {
+  description = "BILLING_ENFORCED: refuse new activities to families without a trial or plan. Leave false until the Play products, the play-service-account secret and the app release are ready."
+  type        = bool
+  default     = false
+}
+
+variable "play_rtdn_audience" {
+  description = "PLAY_RTDN_AUDIENCE: audience configured on the Google Pub/Sub push subscription (use the webhook URL)."
+  type        = string
+  default     = ""
+}
+
+variable "play_rtdn_service_account" {
+  description = "PLAY_RTDN_SERVICE_ACCOUNT: e-mail of the Google service account Pub/Sub signs its pushes with."
+  type        = string
+  default     = ""
+}
+
+variable "billing_job_cron" {
+  description = "When the billing job (reminders, purchase re-checks) runs, in UTC. The default is 09:00 India time."
+  type        = string
+  default     = "30 3 * * *"
 }
 
 variable "storage_account_url" {

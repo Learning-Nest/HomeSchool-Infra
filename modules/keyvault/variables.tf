@@ -103,3 +103,9 @@ variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)
 }
+
+variable "play_service_account_placeholder" {
+  description = "Initial value of the play-service-account secret. The operator overwrites it in Key Vault with the Google service account JSON (Terraform then ignores the value)."
+  type        = string
+  default     = "REPLACE-ME-overwrite-in-key-vault"
+}

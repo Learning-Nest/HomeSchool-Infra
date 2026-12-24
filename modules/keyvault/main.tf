@@ -8,6 +8,9 @@
 #   smtp-password       placeholder - the operator overwrites it with the mail account's app password
 #   customai-api-key    random, 48 characters: the shared key between the API and the private AI service
 #   openai-api-key      placeholder - the operator overwrites it with the OpenAI key used by the AI service
+#   phone-hash-key      random, 48 characters: keys the hash that limits the free trial to one per phone number.
+#                       Never rotate it: every number that already had a trial would be forgotten.
+#   play-service-account placeholder - the operator overwrites it with the Google service account JSON (one line)
 #
 # The random values are stored in Terraform state as well as in Key Vault. Treat the state as sensitive (see README):
 # the state storage account must be locked down (Entra-only access, no public blob access, restricted RBAC).
@@ -119,6 +122,11 @@ resource "random_password" "customai_api" {
   special = false
 }
 
+resource "random_password" "phone_hash" {
+  length  = 48
+  special = false
+}
+
 resource "azurerm_key_vault_secret" "jwt_secret" {
   name         = "jwt-secret"
   value        = random_password.jwt_secret.result
@@ -192,6 +200,31 @@ resource "azurerm_key_vault_secret" "customai_api_key" {
 resource "azurerm_key_vault_secret" "openai_api_key" {
   name         = "openai-api-key"
   value        = var.openai_api_key_placeholder
+  key_vault_id = local.key_vault_id
+  content_type = "text/plain"
+  tags         = var.tags
+
+  depends_on = [time_sleep.rbac_propagation]
+
+  lifecycle {
+    # The operator overwrites this secret in Key Vault (new version); Terraform must not put the placeholder back.
+    ignore_changes = [value]
+  }
+}
+
+resource "azurerm_key_vault_secret" "phone_hash_key" {
+  name         = "phone-hash-key"
+  value        = random_password.phone_hash.result
+  key_vault_id = local.key_vault_id
+  content_type = "text/plain"
+  tags         = var.tags
+
+  depends_on = [time_sleep.rbac_propagation]
+}
+
+resource "azurerm_key_vault_secret" "play_service_account" {
+  name         = "play-service-account"
+  value        = var.play_service_account_placeholder
   key_vault_id = local.key_vault_id
   content_type = "text/plain"
   tags         = var.tags

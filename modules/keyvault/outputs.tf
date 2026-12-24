@@ -23,6 +23,9 @@ output "secret_ids" {
     "smtp-password"     = azurerm_key_vault_secret.smtp_password.versionless_id
     "customai-api-key"  = azurerm_key_vault_secret.customai_api_key.versionless_id
     "openai-api-key"    = azurerm_key_vault_secret.openai_api_key.versionless_id
+
+    "phone-hash-key"       = azurerm_key_vault_secret.phone_hash_key.versionless_id
+    "play-service-account" = azurerm_key_vault_secret.play_service_account.versionless_id
   }
 }
 

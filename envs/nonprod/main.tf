@@ -214,6 +214,9 @@ module "container_apps" {
   email_brand                = var.email_brand
   declaration_notice_version = var.declaration_notice_version
   min_app_version            = var.min_app_version
+  billing_enforced           = var.billing_enforced
+  play_rtdn_audience         = var.play_rtdn_audience
+  play_rtdn_service_account  = var.play_rtdn_service_account
   seed_publish               = var.seed_publish
 
   tags = local.tags

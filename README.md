@@ -225,6 +225,29 @@ Terraform state itself contains the generated secrets in clear text (this is nor
 shared-key access and grants only Entra RBAC (`Storage Blob Data Contributor`) to a small set of principals -
 treat access to that storage account as equivalent to production secret access.
 
+## Billing (Google Play)
+
+Billing ships switched off (`billing_enforced = false`). Terraform adds the `phone-hash-key` secret (generated; never
+rotate it), the `play-service-account` placeholder and a daily `caj-<prefix>-billing` job (reminder emails, purchase
+re-checks). To go live in an environment:
+
+1. **Play Console:** set up the payments profile. Create one subscription with product id `family` and three
+   **prepaid** base plans (1, 3 and 12 months) priced for India at Rs 299, 799 and 2,499.
+2. **Google Cloud:** create a service account, enable the Google Play Android Developer API, and give the account
+   access to the app in Play Console (view financial data, manage orders and subscriptions). Store its JSON key, on one
+   line, as the `play-service-account` secret in Key Vault, then restart the API revision.
+3. **Notifications:** create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+   publish to it, and add a push subscription to `https://<api host>/v1/webhooks/play-rtdn` with authentication on
+   (pick a service account; use the URL as the audience). Set `play_rtdn_service_account` and `play_rtdn_audience` in
+   the environment's tfvars, and name the topic in Play Console under Monetisation setup.
+4. Deploy the backend, then `terraform apply`. Deploy the backend once more if the billing job was only just created,
+   so that it gets the real image.
+5. Test purchases with licence testers in `nonprod` with `billing_enforced = true`.
+6. **Launch, in this order:** publish the legal and pricing pages; release the app; raise `min_app_version` to 0.2.0;
+   run this once in the API container:
+   `az containerapp exec -n ca-<prefix>-api -g <resource group> --command "python -m app.cli grant-existing --days 90"`;
+   then set `billing_enforced = true` and apply.
+
 ## Activity pictures (Blob Storage)
 
 `modules/storage` creates one StorageV2 account per environment (`st<short><env><suffix>`) with a **private** container

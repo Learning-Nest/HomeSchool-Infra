@@ -506,6 +506,24 @@ variable "min_app_version" {
   default     = "0.1.0"
 }
 
+variable "billing_enforced" {
+  description = "BILLING_ENFORCED: see modules/container_apps."
+  type        = bool
+  default     = false
+}
+
+variable "play_rtdn_audience" {
+  description = "PLAY_RTDN_AUDIENCE."
+  type        = string
+  default     = ""
+}
+
+variable "play_rtdn_service_account" {
+  description = "PLAY_RTDN_SERVICE_ACCOUNT."
+  type        = string
+  default     = ""
+}
+
 variable "extra_cors_origins" {
   description = "Custom domains (and, in dev only, localhost origins) added to CORS_ORIGINS next to the two Static Web App hostnames. Explicit origins only."
   type        = list(string)
