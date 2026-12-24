@@ -57,3 +57,6 @@ jump_vm_enabled = false
 ai_bootstrap      = true
 ai_min_replicas   = 0
 ai_images_enabled = true
+
+# Billing on in dev, so plans and view-only behaviour can be tried.
+billing_enforced = true
