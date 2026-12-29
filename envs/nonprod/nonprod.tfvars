@@ -26,6 +26,7 @@ log_level        = "INFO"
 
 otp_provider = "console" # testers read the code from the log; never use real phone numbers here
 otp_static_test_code = "482915" # every OTP is this fixed code while we finish the real SMS gateway; tell testers to use it
+msg91_template_id = "6b33425a064fffc4fd04a833" # used when otp_provider = "msg91"; also set otp_static_test_code = "" then
 seed_publish = true
 
 static_web_app_sku = "Free"

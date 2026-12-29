@@ -359,12 +359,12 @@ variable "log_level" {
 }
 
 variable "otp_provider" {
-  description = "console (dev/nonprod: the code is written to the log) or webhook (prod: real SMS gateway)."
+  description = "console (the code is written to the log), webhook (your own SMS gateway) or msg91 (real SMS through MSG91)."
   type        = string
 
   validation {
-    condition     = contains(["console", "webhook"], var.otp_provider) && (var.environment != "prod" || var.otp_provider == "webhook")
-    error_message = "otp_provider must be console or webhook, and must be webhook in prod (the API refuses to start otherwise)."
+    condition     = contains(["console", "webhook", "msg91"], var.otp_provider) && (var.environment != "prod" || var.otp_provider != "console")
+    error_message = "otp_provider must be console, webhook or msg91, and not console in prod (the API refuses to start otherwise)."
   }
 }
 
@@ -382,6 +382,17 @@ variable "otp_webhook_url" {
       )
     )
     error_message = "otp_webhook_url must be a real https URL when otp_provider is webhook (replace the placeholder in the tfvars file)."
+  }
+}
+
+variable "msg91_template_id" {
+  description = "MSG91 OTP template ID (MSG91_TEMPLATE_ID). The auth key is NOT set here: overwrite the msg91-auth-key secret in Key Vault."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.otp_provider != "msg91" || var.msg91_template_id != ""
+    error_message = "msg91_template_id must be set when otp_provider is msg91."
   }
 }
 

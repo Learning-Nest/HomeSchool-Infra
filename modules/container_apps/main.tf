@@ -33,6 +33,7 @@ locals {
     OTP_PROVIDER               = var.otp_provider
     OTP_WEBHOOK_URL            = var.otp_webhook_url
     OTP_STATIC_TEST_CODE       = var.otp_static_test_code
+    MSG91_TEMPLATE_ID          = var.msg91_template_id
     EMAIL_PROVIDER             = var.email_provider
     SMTP_HOST                  = var.smtp_host
     SMTP_PORT                  = tostring(var.smtp_port)
@@ -69,6 +70,7 @@ locals {
 
   # Environment variable -> Container App secret (which is a Key Vault reference of the same name).
   api_secret_env = {
+    MSG91_AUTH_KEY = "msg91-auth-key"
     DB_PASSWORD       = "db-app-password"
     JWT_SECRET        = "jwt-secret"
     OTP_WEBHOOK_TOKEN = "otp-webhook-token"
@@ -90,6 +92,7 @@ locals {
   })
 
   job_secret_env = {
+    MSG91_AUTH_KEY = "msg91-auth-key"
     DB_PASSWORD     = "db-admin-password"
     APP_DB_PASSWORD = "db-app-password"
     JWT_SECRET      = "jwt-secret"
@@ -102,6 +105,7 @@ locals {
 
   # The billing job runs as the API's least-privilege role, with what the API needs to send mail and call Google.
   billing_secret_env = {
+    MSG91_AUTH_KEY = "msg91-auth-key"
     DB_PASSWORD               = "db-app-password"
     JWT_SECRET                = "jwt-secret"
     OTP_WEBHOOK_TOKEN         = "otp-webhook-token"

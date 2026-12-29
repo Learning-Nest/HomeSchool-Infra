@@ -205,6 +205,7 @@ module "container_apps" {
   otp_provider               = var.otp_provider
   otp_webhook_url            = var.otp_webhook_url
   otp_static_test_code       = var.otp_static_test_code
+  msg91_template_id          = var.msg91_template_id
   email_provider             = var.email_provider
   smtp_host                  = var.smtp_host
   smtp_port                  = var.smtp_port

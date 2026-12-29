@@ -40,12 +40,12 @@ variable "registry_login_server" {
 }
 
 variable "key_vault_secret_ids" {
-  description = "Version-less Key Vault secret IDs keyed by secret name: jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key, openai-api-key, phone-hash-key, play-service-account."
+  description = "Version-less Key Vault secret IDs keyed by secret name: jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, msg91-auth-key, customai-api-key, openai-api-key, phone-hash-key, play-service-account."
   type        = map(string)
 
   validation {
-    condition     = alltrue([for k in ["jwt-secret", "db-admin-password", "db-app-password", "otp-webhook-token", "smtp-password", "customai-api-key", "openai-api-key", "phone-hash-key", "play-service-account"] : contains(keys(var.key_vault_secret_ids), k)])
-    error_message = "key_vault_secret_ids must contain jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, customai-api-key, openai-api-key, phone-hash-key and play-service-account."
+    condition     = alltrue([for k in ["jwt-secret", "db-admin-password", "db-app-password", "otp-webhook-token", "smtp-password", "msg91-auth-key", "customai-api-key", "openai-api-key", "phone-hash-key", "play-service-account"] : contains(keys(var.key_vault_secret_ids), k)])
+    error_message = "key_vault_secret_ids must contain jwt-secret, db-admin-password, db-app-password, otp-webhook-token, smtp-password, msg91-auth-key, customai-api-key, openai-api-key, phone-hash-key and play-service-account."
   }
 }
 
@@ -191,17 +191,23 @@ variable "trusted_hosts" {
 }
 
 variable "otp_provider" {
-  description = "OTP_PROVIDER: console (dev/nonprod) or webhook (required in prod)."
+  description = "OTP_PROVIDER: console (dev/nonprod), webhook or msg91."
   type        = string
 
   validation {
-    condition     = contains(["console", "webhook"], var.otp_provider)
-    error_message = "otp_provider must be console or webhook."
+    condition     = contains(["console", "webhook", "msg91"], var.otp_provider)
+    error_message = "otp_provider must be console, webhook or msg91."
   }
 }
 
 variable "otp_webhook_url" {
   description = "OTP_WEBHOOK_URL (https) of the SMS gateway. Required when otp_provider is webhook."
+  type        = string
+  default     = ""
+}
+
+variable "msg91_template_id" {
+  description = "MSG91_TEMPLATE_ID: the MSG91 OTP template. Required when otp_provider is msg91."
   type        = string
   default     = ""
 }

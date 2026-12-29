@@ -87,6 +87,12 @@ variable "otp_webhook_token_placeholder" {
   default     = "REPLACE-ME-overwrite-in-key-vault"
 }
 
+variable "msg91_auth_key_placeholder" {
+  description = "Initial value of the msg91-auth-key secret. The operator overwrites it in Key Vault with the MSG91 auth key (Terraform then ignores the value)."
+  type        = string
+  default     = "REPLACE-ME-overwrite-in-key-vault"
+}
+
 variable "smtp_password_placeholder" {
   description = "Initial value of the smtp-password secret. The operator overwrites it in Key Vault with the mail account's app password (Terraform then ignores the value)."
   type        = string
