@@ -247,7 +247,7 @@ def check_secret_wiring() -> None:
     # look like our kebab-case secret names and are inside the validation's contains([...]) list.
     validation_list = extract_block(required_block or "", r"validation\s*\{") if required_block else None
     if validation_list:
-        required = set(re.findall(r'"([a-z][a-z-]*)"', validation_list))
+        required = set(re.findall(r'"([a-z][a-z0-9-]*)"', validation_list))
     if not created:
         error("secret-wiring", "modules/keyvault/main.tf creates no azurerm_key_vault_secret resources")
     elif not required:

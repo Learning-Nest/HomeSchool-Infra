@@ -6,6 +6,7 @@
 #   db-app-password     random, the password of the least-privilege role the API connects as
 #   otp-webhook-token   placeholder - the operator overwrites it; Terraform never touches the value again
 #   smtp-password       placeholder - the operator overwrites it with the mail account's app password
+#   msg91-auth-key      placeholder - the operator overwrites it with the MSG91 auth key
 #   customai-api-key    random, 48 characters: the shared key between the API and the private AI service
 #   openai-api-key      placeholder - the operator overwrites it with the OpenAI key used by the AI service
 #   phone-hash-key      random, 48 characters: keys the hash that limits the free trial to one per phone number.
@@ -175,6 +176,21 @@ resource "azurerm_key_vault_secret" "otp_webhook_token" {
 resource "azurerm_key_vault_secret" "smtp_password" {
   name         = "smtp-password"
   value        = var.smtp_password_placeholder
+  key_vault_id = local.key_vault_id
+  content_type = "text/plain"
+  tags         = var.tags
+
+  depends_on = [time_sleep.rbac_propagation]
+
+  lifecycle {
+    # The operator overwrites this secret in Key Vault (new version); Terraform must not put the placeholder back.
+    ignore_changes = [value]
+  }
+}
+
+resource "azurerm_key_vault_secret" "msg91_auth_key" {
+  name         = "msg91-auth-key"
+  value        = var.msg91_auth_key_placeholder
   key_vault_id = local.key_vault_id
   content_type = "text/plain"
   tags         = var.tags
